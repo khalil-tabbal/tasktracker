@@ -37,7 +37,6 @@ enum Commands {
     },
     List {
         /// Filter tasks by status (todo, in-progress, done)
-        #[arg(short, long)]
         status: Option<String>,
     },
 }
