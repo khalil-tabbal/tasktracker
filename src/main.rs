@@ -4,10 +4,36 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const TASKS_FILE: &str = "tasks.json";
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Status {
+    Todo,
+    InProgress,
+    Done,
+}
+
+impl Status {
+    fn as_str(self) -> &'static str {
+        match self {
+            Status::Todo => "todo",
+            Status::InProgress => "in-progress",
+            Status::Done => "done",
+        }
+    }
+
+    fn from_str(s: &str) -> Option<Self> {
+        match s {
+            "todo" => Some(Status::Todo),
+            "in-progress" => Some(Status::InProgress),
+            "done" => Some(Status::Done),
+            _ => None,
+        }
+    }
+}
+
 struct Task {
     id: u32,
     description: String,
-    status: String,
+    status: Status,
     created_at: String,
     updated_at: String,
 }
@@ -28,31 +54,51 @@ fn is_leap(y: u32) -> bool {
 
 fn secs_to_iso8601(secs: u64) -> String {
     let mut rem = secs;
-    let s   = rem % 60; rem /= 60;
-    let min = rem % 60; rem /= 60;
-    let h   = rem % 24; rem /= 24;
+    let s = rem % 60;
+    rem /= 60;
+    let min = rem % 60;
+    rem /= 60;
+    let h = rem % 24;
+    rem /= 24;
 
     let mut year = 1970u32;
     loop {
         let dy: u64 = if is_leap(year) { 366 } else { 365 };
-        if rem < dy { break; }
+        if rem < dy {
+            break;
+        }
         rem -= dy;
         year += 1;
     }
 
     let dpm: [u64; 12] = [
-        31, if is_leap(year) { 29 } else { 28 },
-        31, 30, 31, 30, 31, 31, 30, 31, 30, 31,
+        31,
+        if is_leap(year) { 29 } else { 28 },
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
     ];
     let mut month = 1u32;
     for &dim in &dpm {
-        if rem < dim { break; }
+        if rem < dim {
+            break;
+        }
         rem -= dim;
         month += 1;
     }
     let day = rem + 1;
 
-    format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z", year, month, day, h, min, s)
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+        year, month, day, h, min, s
+    )
 }
 
 // ── JSON serializer ───────────────────────────────────────────────────────────
@@ -61,12 +107,12 @@ fn json_escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
         match c {
-            '"'  => out.push_str("\\\""),
+            '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
-            c    => out.push(c),
+            c => out.push(c),
         }
     }
     out
@@ -82,11 +128,13 @@ fn tasks_to_json(tasks: &[Task]) -> String {
             "  {{\n    \"id\": {},\n    \"description\": \"{}\",\n    \"status\": \"{}\",\n    \"createdAt\": \"{}\",\n    \"updatedAt\": \"{}\"\n  }}",
             t.id,
             json_escape(&t.description),
-            t.status,
+            t.status.as_str(),
             t.created_at,
             t.updated_at,
         ));
-        if i + 1 < tasks.len() { out.push(','); }
+        if i + 1 < tasks.len() {
+            out.push(',');
+        }
         out.push('\n');
     }
     out.push_str("]\n");
@@ -102,27 +150,35 @@ fn skip_ws(b: &[u8], pos: &mut usize) {
 }
 
 fn parse_string(b: &[u8], pos: &mut usize) -> Option<String> {
-    if b.get(*pos) != Some(&b'"') { return None; }
+    if b.get(*pos) != Some(&b'"') {
+        return None;
+    }
     *pos += 1;
     let mut s = String::new();
     while *pos < b.len() {
         match b[*pos] {
-            b'"' => { *pos += 1; return Some(s); }
+            b'"' => {
+                *pos += 1;
+                return Some(s);
+            }
             b'\\' => {
                 *pos += 1;
                 if *pos < b.len() {
                     s.push(match b[*pos] {
-                        b'"'  => '"',
+                        b'"' => '"',
                         b'\\' => '\\',
-                        b'n'  => '\n',
-                        b'r'  => '\r',
-                        b't'  => '\t',
-                        c     => c as char,
+                        b'n' => '\n',
+                        b'r' => '\r',
+                        b't' => '\t',
+                        c => c as char,
                     });
                     *pos += 1;
                 }
             }
-            c => { s.push(c as char); *pos += 1; }
+            c => {
+                s.push(c as char);
+                *pos += 1;
+            }
         }
     }
     None
@@ -131,21 +187,32 @@ fn parse_string(b: &[u8], pos: &mut usize) -> Option<String> {
 fn skip_value(b: &[u8], pos: &mut usize) {
     skip_ws(b, pos);
     match b.get(*pos) {
-        Some(&b'"') => { parse_string(b, pos); }
+        Some(&b'"') => {
+            parse_string(b, pos);
+        }
         Some(&b'{') => {
             *pos += 1;
             loop {
                 skip_ws(b, pos);
                 match b.get(*pos) {
-                    Some(&b'}') | None => { *pos += 1; break; }
-                    Some(&b',') => { *pos += 1; }
+                    Some(&b'}') | None => {
+                        *pos += 1;
+                        break;
+                    }
+                    Some(&b',') => {
+                        *pos += 1;
+                    }
                     Some(&b'"') => {
                         parse_string(b, pos);
                         skip_ws(b, pos);
-                        if b.get(*pos) == Some(&b':') { *pos += 1; }
+                        if b.get(*pos) == Some(&b':') {
+                            *pos += 1;
+                        }
                         skip_value(b, pos);
                     }
-                    _ => { *pos += 1; }
+                    _ => {
+                        *pos += 1;
+                    }
                 }
             }
         }
@@ -154,9 +221,16 @@ fn skip_value(b: &[u8], pos: &mut usize) {
             loop {
                 skip_ws(b, pos);
                 match b.get(*pos) {
-                    Some(&b']') | None => { *pos += 1; break; }
-                    Some(&b',') => { *pos += 1; }
-                    _ => { skip_value(b, pos); }
+                    Some(&b']') | None => {
+                        *pos += 1;
+                        break;
+                    }
+                    Some(&b',') => {
+                        *pos += 1;
+                    }
+                    _ => {
+                        skip_value(b, pos);
+                    }
                 }
             }
         }
@@ -171,42 +245,72 @@ fn skip_value(b: &[u8], pos: &mut usize) {
 }
 
 fn parse_task_object(b: &[u8], pos: &mut usize) -> Option<Task> {
-    let mut id          = 0u32;
+    let mut id = 0u32;
     let mut description = String::new();
-    let mut status      = String::new();
-    let mut created_at  = String::new();
-    let mut updated_at  = String::new();
+    let mut status = Status::Todo;
+    let mut created_at = String::new();
+    let mut updated_at = String::new();
 
     loop {
         skip_ws(b, pos);
         match b.get(*pos) {
-            Some(&b'}') | None => { *pos += 1; break; }
-            Some(&b',') => { *pos += 1; continue; }
+            Some(&b'}') | None => {
+                *pos += 1;
+                break;
+            }
+            Some(&b',') => {
+                *pos += 1;
+                continue;
+            }
             Some(&b'"') => {
                 let key = parse_string(b, pos)?;
                 skip_ws(b, pos);
-                if b.get(*pos) != Some(&b':') { return None; }
+                if b.get(*pos) != Some(&b':') {
+                    return None;
+                }
                 *pos += 1;
                 skip_ws(b, pos);
                 match key.as_str() {
                     "id" => {
                         let start = *pos;
-                        while *pos < b.len() && b[*pos].is_ascii_digit() { *pos += 1; }
+                        while *pos < b.len() && b[*pos].is_ascii_digit() {
+                            *pos += 1;
+                        }
                         id = std::str::from_utf8(&b[start..*pos]).ok()?.parse().ok()?;
                     }
-                    "description" => { description = parse_string(b, pos)?; }
-                    "status"      => { status      = parse_string(b, pos)?; }
-                    "createdAt"   => { created_at  = parse_string(b, pos)?; }
-                    "updatedAt"   => { updated_at  = parse_string(b, pos)?; }
-                    _             => { skip_value(b, pos); }
+                    "description" => {
+                        description = parse_string(b, pos)?;
+                    }
+                    "status" => {
+                        status = Status::from_str(&parse_string(b, pos)?).unwrap_or(Status::Todo);
+                    }
+                    "createdAt" => {
+                        created_at = parse_string(b, pos)?;
+                    }
+                    "updatedAt" => {
+                        updated_at = parse_string(b, pos)?;
+                    }
+                    _ => {
+                        skip_value(b, pos);
+                    }
                 }
             }
-            _ => { *pos += 1; }
+            _ => {
+                *pos += 1;
+            }
         }
     }
 
-    if id == 0 { return None; }
-    Some(Task { id, description, status, created_at, updated_at })
+    if id == 0 {
+        return None;
+    }
+    Some(Task {
+        id,
+        description,
+        status,
+        created_at,
+        updated_at,
+    })
 }
 
 fn parse_tasks(input: &str) -> Vec<Task> {
@@ -215,19 +319,27 @@ fn parse_tasks(input: &str) -> Vec<Task> {
     let mut tasks = Vec::new();
 
     skip_ws(b, &mut pos);
-    if b.get(pos) != Some(&b'[') { return tasks; }
+    if b.get(pos) != Some(&b'[') {
+        return tasks;
+    }
     pos += 1;
 
     loop {
         skip_ws(b, &mut pos);
         match b.get(pos) {
             Some(&b']') | None => break,
-            Some(&b',') => { pos += 1; }
+            Some(&b',') => {
+                pos += 1;
+            }
             Some(&b'{') => {
                 pos += 1;
-                if let Some(t) = parse_task_object(b, &mut pos) { tasks.push(t); }
+                if let Some(t) = parse_task_object(b, &mut pos) {
+                    tasks.push(t);
+                }
             }
-            _ => { pos += 1; }
+            _ => {
+                pos += 1;
+            }
         }
     }
 
@@ -272,7 +384,7 @@ fn mark_status(args: &[String], new_status: &str) {
     let mut tasks = load_tasks();
     match tasks.iter_mut().find(|t| t.id == id) {
         Some(task) => {
-            task.status = new_status.to_string();
+            task.status = Status::from_str(new_status).unwrap_or(Status::Todo);
             task.updated_at = now_iso8601();
             save_tasks(&tasks);
             println!("Task {} marked as {}", id, new_status);
@@ -304,7 +416,7 @@ fn main() {
             tasks.push(Task {
                 id,
                 description: args[2..].join(" "),
-                status: "todo".to_string(),
+                status: Status::Todo,
                 created_at: now.clone(),
                 updated_at: now,
             });
@@ -348,7 +460,7 @@ fn main() {
         }
 
         "mark-in-progress" => mark_status(&args, "in-progress"),
-        "mark-done"        => mark_status(&args, "done"),
+        "mark-done" => mark_status(&args, "done"),
 
         "list" => {
             let tasks = load_tasks();
@@ -356,9 +468,14 @@ fn main() {
             let mut found = false;
             for task in &tasks {
                 if filter.is_none() || filter == Some(task.status.as_str()) {
-                    println!("[{}] #{} - {} (created: {}, updated: {})",
-                        task.status, task.id, task.description,
-                        task.created_at, task.updated_at);
+                    println!(
+                        "[{}] #{} - {} (created: {}, updated: {})",
+                        task.status.as_str(),
+                        task.id,
+                        task.description,
+                        task.created_at,
+                        task.updated_at
+                    );
                     found = true;
                 }
             }
