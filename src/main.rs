@@ -303,7 +303,7 @@ fn main() {
             let now = now_iso8601();
             tasks.push(Task {
                 id,
-                description: args[2].clone(),
+                description: args[2..].join(" "),
                 status: "todo".to_string(),
                 created_at: now.clone(),
                 updated_at: now,
@@ -318,7 +318,7 @@ fn main() {
             let mut tasks = load_tasks();
             match tasks.iter_mut().find(|t| t.id == id) {
                 Some(task) => {
-                    task.description = args[3].clone();
+                    task.description = args[3..].join(" ");
                     task.updated_at = now_iso8601();
                     save_tasks(&tasks);
                     println!("Task {} updated successfully", id);
