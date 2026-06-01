@@ -1,5 +1,7 @@
 # Task Tracker CLI
 
+Task tracker implement of [Roadmap.sh](https://roadmap.sh/projects/task-tracker).
+
 A simple command-line interface to track your tasks — what needs to be done, what's in progress, and what's finished. Tasks are stored locally in a `tasks.json` file.
 
 Built in Rust using only the standard library (no external dependencies).
