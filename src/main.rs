@@ -365,7 +365,7 @@ fn main() {
             if !found {
                 match filter {
                     Some(f) => println!("No tasks with status '{}'", f),
-                    None    => println!("No tasks found"),
+                    None => println!("No tasks found"),
                 }
             }
         }
